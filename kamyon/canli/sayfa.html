@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canlı deprem rotası</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<style>
+:root{--zemin:#eceef0;--kart:#fff;--yazi:#15191d;--soluk:#59636c;--cizgi:#d3d8dc;--koyu:#15191d;--rota:#1267d8;--yikik:#d11f1f;--suphe:#f0a800;--iyi:#1b7a3d;--uyari:#a85b00;--kotu:#b3211d}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--zemin);color:var(--yazi);font:15px/1.45 system-ui,"Segoe UI",Roboto,"Noto Sans",sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;padding:10px}
+header{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0;font-weight:650}
+button,select{font:inherit;color:inherit;background:var(--kart);border:1px solid var(--cizgi);border-radius:7px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:#8d979f}
+button:disabled{color:#89939b;cursor:not-allowed}
+:focus-visible{outline:3px solid #7fb0ea;outline-offset:1px}
+.secim{display:inline-flex;border:1px solid var(--cizgi);border-radius:8px;overflow:hidden;background:var(--kart)}
+.secim button{border:0;border-radius:0;padding:7px 13px}
+.secim button+button{border-left:1px solid var(--cizgi)}
+.secim button[aria-pressed=true]{background:var(--koyu);color:#fff}
+label.kutu{display:inline-flex;gap:7px;align-items:center;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--koyu)}
+#ana{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:10px;min-height:0}
+#ana.surus{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#ana.surus #goruntu{aspect-ratio:auto;height:min(46vh,430px)}
+#ana.surus #cubuk{display:none}
+#harita{border:1px solid var(--cizgi);border-radius:9px;min-height:0;background:#e9ecef;overflow:hidden}
+#yan{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:9px;padding:12px 14px}
+.kart h2{font-size:15px;margin:0 0 8px;font-weight:650}
+#durum b{display:block;font-size:21px;line-height:1.25;margin-bottom:3px}
+#durum.iyi b{color:var(--iyi)}#durum.uyari b{color:var(--uyari)}#durum.kotu b{color:var(--kotu)}
+#cubuk{height:7px;border-radius:4px;background:#e2e6e9;margin-top:10px;overflow:hidden}
+#cubuk i{display:block;height:100%;width:0;background:var(--rota)}
+.sayi{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.sayi b{display:block;font-size:23px;line-height:1.15;font-variant-numeric:tabular-nums}
+.sayi span{font-size:13px;color:var(--soluk)}
+.satir{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.satir+.satir{margin-top:9px}
+.asil{background:var(--rota);border-color:var(--rota);color:#fff;font-weight:600}
+.asil:hover:not(:disabled){background:#0d55b5;border-color:#0d55b5}
+.asil:disabled{background:#c3cbd2;border-color:#c3cbd2;color:#fff}
+.dur{background:var(--kotu);border-color:var(--kotu);color:#fff;font-weight:600}
+#goruntu{position:relative;background:#22282d;border-radius:7px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center;color:#c8d0d6}
+#goruntu img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#goruntu.kesik img{opacity:.35}
+#goruntu[hidden]{display:none}
+#goruntuYazi{position:relative;z-index:1;font-size:17px;text-align:center;padding:8px 14px;border-radius:7px;max-width:92%}
+#goruntu.kesik #goruntuYazi{background:rgba(20,25,29,.86);color:#fff}
+#goruntu .yuk{position:absolute;left:0;bottom:0;height:6px;background:var(--rota);width:0;z-index:1}
+#surusSayi{margin-top:10px}
+#olaylar{list-style:none;margin:0;padding:0;font-size:14px;max-height:150px;overflow:auto}
+#olaylar li{display:flex;gap:10px;padding:3px 0}
+#olaylar time{width:66px;white-space:nowrap;flex:none;color:var(--soluk);font-variant-numeric:tabular-nums;text-align:right}
+#olaylar .uy{color:var(--uyari);font-weight:600}#olaylar .kt{color:var(--kotu);font-weight:600}#olaylar .iy{color:var(--iyi);font-weight:600}
+#karne table{border-collapse:collapse;width:100%}
+#karne td{padding:4px 0;border-top:1px solid #edf0f2;vertical-align:top}
+#karne td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+#karne small{color:var(--soluk)}
+#lejant{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:13.5px}
+#lejant div{display:flex;gap:8px;align-items:center}
+#lejant i{width:24px;height:0;border-top:4px solid;flex:none}
+#lejant i.b{height:13px;width:16px;border:2px solid;margin:0 4px}
+footer{color:var(--soluk);font-size:13.5px}
+.leaflet-container{font:inherit;background:#dfe3e6;cursor:crosshair}
+.ucnokta{width:30px;height:30px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.55)}
+.oran{background:none;border:0;box-shadow:none;color:#fff;font-weight:700;font-size:12px;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000;padding:0}
+.oran:before{display:none}
+.engel{font-size:12px;font-weight:700;width:24px;height:24px;border-radius:6px;background:#6b21a8;color:#fff;border:2px solid #fff;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+[hidden]{display:none!important}
+@media(max-width:1000px){body{height:auto}#ana,#ana.surus{grid-template-columns:1fr}#harita{height:62vh}#yan{overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Canlı deprem rotası, Kahramanmaraş</h1>
+  <div class="secim" id="arac" role="group" aria-label="Araç"><button data-a="tir" aria-pressed="true">7,9 m tır</button><button data-a="kucuk" aria-pressed="false">5,2 m araç</button></div>
+  <label class="kutu"><input type="checkbox" id="ayni"> Aynı taramayı kullan</label>
+  <button id="sifirla">Yeni A ve B seç</button>
+</header>
+<div id="ana">
+  <div id="harita"></div>
+  <div id="yan">
+    <div class="kart" id="durum" role="status"><b id="kisa">Açılıyor</b><span id="cumle"></span><div id="cubuk"><i></i></div></div>
+    <div class="kart" id="surusKart" hidden>
+      <div id="goruntu"><span id="goruntuYazi">3B şehir hazırlanıyor</span><img id="kare" alt="3B canlı görüntü" hidden><i class="yuk" id="yuk"></i></div>
+      <div class="sayi" id="surusSayi"><div><b id="hiz">0</b><span>km/sa</span></div><div><b id="kalan">0</b><span>m kaldı</span></div><div><b id="gecen">0</b><span>sn sürüş</span></div></div>
+      <div class="satir" style="margin-top:10px">
+        <button id="basla" class="asil" disabled>Sürüşü başlat</button><button id="durdur" class="dur" hidden>Durdur</button>
+        <div class="secim" id="kamera" role="group" aria-label="Kamera"><button data-k="arka" aria-pressed="true">Arkadan</button><button data-k="kus" aria-pressed="false">Yukarıdan</button><button data-k="on" aria-pressed="false">Önden</button></div>
+      </div>
+    </div>
+    <div class="kart" id="engelKart" hidden>
+      <h2>Yoldaki engeller</h2>
+      <div class="satir"><div class="secim" id="engelKip" role="group" aria-label="Engel seçimi"><button data-e="rastgele" aria-pressed="true">Rastgele</button><button data-e="elle" aria-pressed="false">Ben koyayım</button><button data-e="yok" aria-pressed="false">Engelsiz</button></div></div>
+      <div class="satir" id="rastgeleSatir"><span>Tohum <b id="tohum">–</b></span><button id="yeniTohum">Başka tohum</button></div>
+      <div class="satir" id="elleSatir" hidden><select id="engelTur" aria-label="Engel türü"><option value="dar">Enkaz, yanından geçilir</option><option value="kapali">Enkaz, yolu kapatır</option><option value="yuruyen">Yürüyen insan</option><option value="yatan">Yerde yatan insan</option></select><span>Eklemek için rotaya, silmek için engele tıkla.</span></div>
+      <p id="engelNot" style="margin:9px 0 0;color:var(--soluk);font-size:13.5px">Engellerin yerini yalnız sen görürsün; tır ve rota programı bilmez.</p>
+    </div>
+    <div class="kart" id="karne" hidden><h2>Sürüş karnesi</h2><table></table></div>
+    <div class="kart sayi" id="taramaSayi"><div><b id="nKare">0</b><span>kare tarandı</span></div><div><b id="nYikik">0</b><span>yıkık işareti</span></div><div><b id="nRota">–</b><span id="rotaAlt">m rota</span></div></div>
+    <div class="kart"><h2>Olaylar</h2><ul id="olaylar"></ul></div>
+    <div class="kart" id="lejant">
+      <div><i class="b" style="border-color:var(--yikik);background:rgba(209,31,31,.45)"></i>Yıkık işareti</div><div><i class="b" style="border-color:var(--suphe);background:rgba(240,168,0,.4)"></i>Belki yıkık</div>
+      <div><i style="border-color:#000"></i>Kapalı yol</div><div><i style="border-color:#ffd400"></i>Belirsiz yol</div>
+      <div><i style="border-color:var(--rota)"></i>Rota</div><div><i style="border-color:#7fd0ff"></i>Araç girebilir</div><div><i style="border-color:#7d8890;border-top:3px dotted #7d8890"></i>Araç giremez</div>
+      <div><i class="b" style="border-color:#8b959d;background:rgba(40,48,56,.42)"></i>Taranmadı: bilinmiyor</div>
+    </div>
+  </div>
+</div>
+<footer>Model işaretleri kesin değildir. Yollar OpenStreetMap'ten, hasar uydu görüntüsünden. Uydu: Maxar Open Data, 11 Şubat 2023. Binaların 3B görünüşü temsilidir.</footer>
+<script src="/leaflet/leaflet.js"></script>
+<script>
+"use strict";
+const $ = q => document.querySelector(q), bekle = ms => new Promise(r => setTimeout(r, ms));
+async function al(yol, veri){
+  const r = await fetch(yol, veri === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(veri)});
+  const j = await r.json().catch(() => ({hata:"Sunucu cevap vermedi"}));
+  if(!r.ok) throw new Error(j.hata || "Sunucu hatası");
+  return j;
+}
+const H = L.map("harita", {preferCanvas:true, zoomControl:true, attributionControl:false, maxZoom:21, minZoom:13, zoomSnap:.5});
+L.control.scale({imperial:false}).addTo(H);
+L.tileLayer("/uydu/{z}/{x}/{y}.jpg", {maxZoom:21, maxNativeZoom:20, minZoom:12}).addTo(H);
+["maske","yol","bina","rota","ust"].forEach((a, i) => { H.createPane(a).style.zIndex = 410 + i * 10; });
+const cizer = Object.fromEntries(["maske","yol","bina","rota","ust"].map(a => [a, L.canvas({pane:a, padding:.3})]));
+["maske","yol","rota","ust"].forEach(a => H.getPane(a).style.pointerEvents = "none");
+const kat = {giremez:L.layerGroup().addTo(H), maske:L.layerGroup().addTo(H), yol:L.layerGroup().addTo(H), bina:L.layerGroup().addTo(H), rota:L.layerGroup().addTo(H), uc:L.layerGroup().addTo(H), engel:L.layerGroup().addTo(H), tir:L.layerGroup().addTo(H)};
+const D = {arac:"tir", a:null, b:null, is:null, hazir:false, hucre:{}, kare:0, yikik:0, rota:null, surus:false, engelKip:"rastgele", tohum:null, engeller:[], suruyor:false, kam:"arka"};
+
+function durum(kisa, cumle, sinif){ $("#kisa").textContent = kisa; $("#cumle").textContent = cumle || ""; $("#durum").className = "kart " + (sinif || ""); }
+function cubuk(o){ $("#cubuk i").style.width = Math.round(100 * Math.min(1, o)) + "%"; }
+function olay(sn, metin, sinif){
+  const li = document.createElement("li"), t = document.createElement("time"), s = document.createElement("span");
+  t.textContent = Number(sn).toFixed(1).replace(".", ",") + " sn"; s.textContent = metin; if(sinif) s.className = sinif;
+  li.append(t, s); $("#olaylar").prepend(li);
+}
+const uc = (harf, renk) => L.divIcon({className:"", html:`<div class="ucnokta" style="background:${renk}">${harf}</div>`, iconSize:[30,30], iconAnchor:[15,15]});
+function ucKoy(){ kat.uc.clearLayers(); if(D.a) L.marker(D.a.yer, {icon:uc("A","#15191d"), interactive:false}).addTo(kat.uc); if(D.b) L.marker(D.b.yer, {icon:uc("B","#1267d8"), interactive:false}).addTo(kat.uc); }
+
+async function yollar(){
+  const y = await al("/api/yollar?arac=" + D.arac);
+  kat.giremez.clearLayers();
+  D.girmez = L.polyline(y.girmez, {renderer:cizer.yol, pane:"yol", color:"#fff", interactive:false}).addTo(kat.giremez);
+  D.girer = L.polyline(y.girer, {renderer:cizer.yol, pane:"yol", color:"#7fd0ff", interactive:false}).addTo(kat.giremez);
+  yolKalin();
+}
+function yolKalin(){ const z = H.getZoom(), k = Math.max(1, Math.min(3.5, (z - 13) * .75)); if(D.girer){ D.girer.setStyle({weight:k, opacity:z < 16 ? .6 : .5}); D.girmez.setStyle({weight:k, opacity:.45, dashArray:"2 5"}); } }
+function maske(){
+  kat.maske.clearLayers(); D.hucre = {};
+  for(const [id, k] of D.kareler) D.hucre[id] = L.polygon(k, {renderer:cizer.maske, pane:"maske", stroke:true, color:"#cfd6db", weight:.6, opacity:.5, fillColor:"#1f272e", fillOpacity:.42, interactive:false}).addTo(kat.maske);
+}
+function temizle(){
+  for(const k of ["yol","bina","rota","engel","tir"]) kat[k].clearLayers();
+  $("#olaylar").replaceChildren(); $("#karne").hidden = true; D.kare = D.yikik = 0; D.rota = null; D.tarandi = false; D.engeller = []; $("#surusKart").hidden = $("#engelKart").hidden = true;
+  $("#nKare").textContent = "0"; $("#nYikik").textContent = "0"; $("#nRota").textContent = "–"; $("#rotaAlt").textContent = "m rota"; $("#basla").disabled = true; cubuk(0);
+}
+function sifirla(){ if(D.suruyor) return; $("#taramaSayi").hidden = false; D.a = D.b = null; D.is = null; al("/api/dur", {}).catch(() => {}); temizle(); ucKoy(); maske(); $("#ana").classList.remove("surus"); H.invalidateSize(); durum("A noktasına tıkla", "Açık mavi yollara bu araç girebilir; soluk yollara giremez."); }
+
+H.on("click", async e => {
+  if(!D.hazir || D.suruyor) return;
+  const n = [e.latlng.lat, e.latlng.lng];
+  try{
+    if(D.rota && D.engelKip === "elle"){ await engelEkle(n); return; }
+    if(D.a && D.b) return;
+    const y = await al("/api/yer", {arac:D.arac, nokta:n, bas:!D.a});
+    const kay = `Tıkladığın yer en yakın girilebilir yola oturdu: ${String(y.kayma_m).replace(".", ",")} m kaydı.`;
+    if(!D.a){ D.a = {nokta:n, ...y}; ucKoy(); durum("Şimdi B noktasına tıkla", kay); }
+    else { D.b = {nokta:n, ...y}; ucKoy(); D.bNot = kay; rotaIste(); }
+  }catch(h){ durum("Olmadı", h.message, "uyari"); }
+});
+
+async function rotaIste(){
+  temizle(); ucKoy();
+  if(!$("#ayni").checked) maske();
+  durum("Model uydu fotoğrafına bakıyor", D.bNot); D.t0 = performance.now();
+  let k;
+  try{ k = (await al("/api/rota", {arac:D.arac, a:D.a.nokta, b:D.b.nokta, ayni:$("#ayni").checked})).kimlik; }
+  catch(h){ durum("Olmadı", h.message, "kotu"); return; }
+  D.is = k; let son = 0;
+  while(D.is === k){
+    let r; try{ r = await al(`/api/olay?is=${k}&son=${son}`); }catch(h){ durum("Bağlantı koptu", h.message, "kotu"); return; }
+    if(D.is !== k) return;
+    for(const o of r.olay){ isle(o); son = o.no + 1; }
+    if(r.bitti) break;
+    if(r.olay.length < 40) await bekle(150);
+  }
+}
+function oranlar(){ const g = H.getZoom() >= 17.5; H.getPane("tooltipPane").style.display = g ? "" : "none"; }
+H.on("zoomend", () => { oranlar(); yolKalin(); });
+function isle(o){
+  if(o.tur === "basla"){
+    D.a.yer = o.A; D.b.yer = o.B; ucKoy(); D.toplam = o.kare;
+    if(!o.ayni_tarama) olay(o.sn, `Tarama sıfırdan başladı (${o.arac})`); else olay(o.sn, "Önceki tarama yeniden kullanılıyor", "uy");
+  }else if(o.tur === "kare"){
+    const h = D.hucre[o.id]; if(h){ h.setStyle({fillOpacity:0, opacity:.25, color:"#7fd0ff"}); }
+    D.kare = o.n; D.yikik += o.bina.filter(b => b.seviye === "kapat").length;
+    $("#nKare").textContent = o.n; $("#nYikik").textContent = D.yikik;
+    for(const b of o.bina){
+      const r = b.seviye === "kapat" ? "#d11f1f" : "#f0a800", y = "%" + Math.round(100 * b.p);
+      L.polygon(b.cizgi, {renderer:cizer.bina, pane:"bina", color:r, weight:2, fillColor:r, fillOpacity:.42}).addTo(kat.bina)
+        .bindTooltip(y, {permanent:true, direction:"center", className:"oran"});
+    }
+    if(!D.rota){ durum("Model uydu fotoğrafına bakıyor", `${o.n} kare tarandı, ${D.yikik} yıkık işareti, ${o.sn.toFixed(1).replace(".", ",")} sn. Şimdi: ${o.neden}.`); cubuk(o.kalan ? o.n / (o.n + o.kalan) : 1); }
+    else cubuk(o.n / D.toplam);
+  }else if(o.tur === "yol"){
+    kat.yol.clearLayers();
+    L.polyline(o.belirsiz, {renderer:cizer.yol, pane:"yol", color:"#ffd400", weight:5, opacity:.95, interactive:false}).addTo(kat.yol);
+    L.polyline(o.kapali, {renderer:cizer.yol, pane:"yol", color:"#fff", weight:8, opacity:.75, interactive:false}).addTo(kat.yol);
+    L.polyline(o.kapali, {renderer:cizer.yol, pane:"yol", color:"#000", weight:5, opacity:1, interactive:false}).addTo(kat.yol);
+    olay(o.sn, `${o.kapali.length} yol kapalı, ${o.belirsiz.length} yol belirsiz`);
+  }else if(o.tur === "taslak"){
+    kat.rota.clearLayers();
+    L.polyline(o.rota, {renderer:cizer.rota, pane:"rota", color:"#1267d8", weight:4, opacity:.7, dashArray:"6 9", interactive:false}).addTo(kat.rota);
+    olay(o.sn, o.metin);
+  }else if(o.tur === "rota"){
+    D.rota = o; rotaCiz(o.rota);
+    D.a.yer = o.A; D.b.yer = o.B; ucKoy();
+    rotaSayi(o.uzunluk, o.manevra);
+    if(o.kayma > (D.a.kayma_m || 0) + 1) olay(o.sn, `A noktası ${String(o.kayma).replace(".", ",")} m kaydı: tır ilk yoldan çıkamıyordu`, "uy");
+    const ek = (o.belirsiz_m ? ` ${o.belirsiz_m} m'si belirsiz yol.` : "") + (o.manevra ? ` ${o.manevra} dar kavşakta ileri-geri manevra gerekiyor.` : " Dar manevra yok.");
+    durum(`Rota hazır: ${o.uzunluk} m`, `Tıklamadan rotaya ${o.sure.toFixed(1).replace(".", ",")} sn, ${o.taranan} kare tarandı.${ek}`, "iyi");
+    olay(o.sn, `${o.yenilendi ? "Bütün alan taranınca rota yenilendi" : "Rota çizildi"}: ${o.uzunluk} m, ${manevraYazi(o.manevra)}`, "iy");
+    H.fitBounds(L.latLngBounds(o.rota).pad(.18));
+    if(D.surus) surusHazirla();
+  }else if(o.tur === "tarama_bitti"){ olay(o.sn, `Bütün alan tarandı: ${o.kapat} yıkık, ${o.belirsiz} belki yıkık`); cubuk(1); D.tarandi = true; if(D.surus) dugme(); }
+  else if(o.tur === "rota_yok"){ durum("Açık rota yok", o.metin + " Rota çizilmedi.", "kotu"); olay(o.sn, "Açık rota yok", "kt"); cubuk(1); }
+  else if(o.tur === "hata"){ durum("Bir hata oldu", o.metin, "kotu"); olay(o.sn, o.metin, "kt"); }
+}
+const manevraYazi = n => n ? `${n} dar manevra` : "dar manevra yok";
+function rotaSayi(uz, n){ $("#nRota").textContent = uz; $("#rotaAlt").textContent = "m rota, " + manevraYazi(n); }
+function rotaCiz(c, renk){
+  kat.rota.clearLayers();
+  L.polyline(c, {renderer:cizer.rota, pane:"rota", color:"#fff", weight:9, opacity:.85, interactive:false}).addTo(kat.rota);
+  L.polyline(c, {renderer:cizer.rota, pane:"rota", color:renk || "#1267d8", weight:5.5, opacity:1, interactive:false}).addTo(kat.rota);
+}
+function secim(kutu, alan, f){ $(kutu).addEventListener("click", e => { const b = e.target.closest("button"); if(!b || b.disabled) return; for(const q of $(kutu).children) q.setAttribute("aria-pressed", q === b); f(b.dataset[alan]); }); }
+secim("#arac", "a", async a => { if(D.suruyor) return; D.arac = a; sifirla(); try{ await yollar(); }catch(h){ durum("Olmadı", h.message, "uyari"); } });
+$("#sifirla").onclick = sifirla;
+
+/* ---------------- 3B sürüş ---------------- */
+let surusSon = null;
+const tirIz = L.polyline([], {renderer:cizer.ust, pane:"ust", color:"#17b26a", weight:4.5, opacity:.95, interactive:false});
+const tirGovde = L.polygon([], {renderer:cizer.ust, pane:"ust", color:"#fff", weight:2, fillColor:"#0b3d91", fillOpacity:1, interactive:false});
+const tirNokta = L.circleMarker([0,0], {renderer:cizer.ust, pane:"ust", radius:7, color:"#fff", weight:2.5, fillColor:"#0b3d91", fillOpacity:1, interactive:false});
+const ENGEL = {dar:"E", kapali:"X", yuruyen:"Y", yatan:"İ"};
+function surusHazirla(){
+  $("#surusKart").hidden = false; $("#engelKart").hidden = false;
+  engelIste({kip:D.engelKip}); dugme();
+}
+async function engelIste(v){ try{ await al("/api/engel", v); }catch(h){ olay(0, h.message, "uy"); } }
+async function engelEkle(n){ await al("/api/engel", {is:"ekle", kip:"elle", nokta:n, tur:$("#engelTur").value}); }
+function engelCiz(L_){
+  kat.engel.clearLayers(); D.engeller = L_;
+  L_.forEach((e, i) => {
+    if(e.cizgi) L.polygon(e.cizgi, {renderer:cizer.bina, pane:"bina", color:"#6b21a8", weight:2, fillColor:"#6b21a8", fillOpacity:.6, interactive:false}).addTo(kat.engel);
+    const m = L.marker(e.yer, {icon:L.divIcon({className:"", html:`<div class="engel">${ENGEL[e.tur]}</div>`, iconSize:[24,24], iconAnchor:[12,12]}), title:e.ad}).addTo(kat.engel);
+    m.on("click", () => { if(!D.suruyor && D.engelKip === "elle") engelIste({is:"sil", kip:"elle", no:i}); });
+  });
+}
+secim("#engelKip", "e", k => { D.engelKip = k; $("#rastgeleSatir").hidden = k !== "rastgele"; $("#elleSatir").hidden = k !== "elle"; if(D.rota) engelIste({kip:k}); });
+secim("#kamera", "k", k => { al("/api/kamera", {ad:k}).catch(() => {}); });
+$("#yeniTohum").onclick = () => { if(D.rota) engelIste({kip:"rastgele", tohum:1 + Math.floor(Math.random() * 9998)}); };
+function dugme(){
+  $("#basla").hidden = D.suruyor; $("#durdur").hidden = !D.suruyor;
+  if(D.rota) $("#engelKart").hidden = D.suruyor;             // sürüşte olay listesi ekranda kalsın
+  $("#basla").disabled = !(D.rota && D.carla && D.tarandi && !D.suruyor);
+  for(const q of ["#sifirla","#yeniTohum","#engelTur"]) $(q).disabled = D.suruyor;
+  for(const q of [...$("#engelKip").children, ...$("#arac").children]) q.disabled = D.suruyor;
+  if(!D.suruyor && D.rota && !D.carla) $("#goruntuYazi").textContent = D.carlaAsama || "3B şehir hazırlanıyor";
+  if(!D.suruyor) $("#goruntuYazi").hidden = !$("#kare").hidden;
+  $("#goruntu").hidden = !D.suruyor && D.carla === true && $("#kare").hidden;      // sürüş başlamadan boş kutu durmasın
+}
+$("#basla").onclick = async () => {
+  try{
+    await al("/api/surus", {});
+    D.suruyor = true; D.bildirim = 0; $("#karne").hidden = true; tirIz.setLatLngs([]); kat.tir.clearLayers(); D.yer = null;
+    $("#ana").classList.add("surus"); $("#taramaSayi").hidden = true; H.invalidateSize(); goruntuSil(); $("#gecen").textContent = "0"; $("#hiz").textContent = "0"; $("#kalan").textContent = D.rota.uzunluk ?? "–";
+    durum("Çevre yükleniyor", "Rotanın bütün çevresi yüklenmeden tır yola çıkmaz."); goruntuNeden("Çevre yükleniyor"); dugme(); kareDongu();
+  }catch(h){ durum("Sürüş başlamadı", h.message, "uyari"); }
+};
+$("#durdur").onclick = () => al("/api/surus/dur", {}).catch(() => {});
+/* 3B görüntü: kareler tek tek istenir. Kesilirse son kare soluk kalır, üstünde gerçek neden yazar; bağlantı kendiliğinden yeniden denenir. */
+let kareUrl = null, kareIs = 0;
+function goruntuNeden(m){ $("#goruntuYazi").textContent = m; $("#goruntuYazi").hidden = false; $("#goruntu").hidden = false; $("#goruntu").classList.toggle("kesik", !$("#kare").hidden); }
+function goruntuSil(){ $("#kare").hidden = true; $("#kare").removeAttribute("src"); if(kareUrl){ URL.revokeObjectURL(kareUrl); kareUrl = null; } $("#goruntu").classList.remove("kesik"); $("#yuk").style.width = "0"; }
+async function kareDongu(){
+  const ben = ++kareIs; let son = -1, iyi = performance.now();
+  while(ben === kareIs && D.suruyor){
+    const k = new AbortController(), z = setTimeout(() => k.abort(), 5000);
+    try{
+      const r = await fetch("/api/kare?son=" + son, {signal:k.signal, cache:"no-store"});
+      if(!r.ok) throw new Error("sunucu " + r.status + " döndürdü");
+      if((r.headers.get("Content-Type") || "").startsWith("image/")){
+        const u = URL.createObjectURL(await r.blob()), g = new Image(); son = +r.headers.get("X-Kare"); g.src = u;
+        try{ await g.decode(); }catch(h){ URL.revokeObjectURL(u); if(performance.now() - iyi > 1500) goruntuNeden("Gelen görüntü bozuk, sonraki kare bekleniyor"); continue; }
+        if(ben !== kareIs){ URL.revokeObjectURL(u); return; }
+        $("#kare").src = u; $("#kare").hidden = false; $("#goruntu").hidden = false; if(kareUrl) URL.revokeObjectURL(kareUrl); kareUrl = u; iyi = performance.now();
+        if(!D.yukleme){ $("#goruntuYazi").hidden = true; $("#goruntu").classList.remove("kesik"); }
+      }else{ const j = await r.json(); if(!D.yukleme) goruntuNeden(j.neden); }
+    }catch(h){
+      if(ben === kareIs && D.suruyor) goruntuNeden("Görüntü bağlantısı kesildi (" + (h.name === "AbortError" ? "5 saniyedir cevap yok" : h.message) + "); yeniden deneniyor");
+      await bekle(400);
+    }finally{ clearTimeout(z); }
+  }
+}
+const S_ = {iyi:"iyi", uyari:"uyari", kotu:"kotu", bilgi:""};
+function surusIsle(o){
+  if(o.t === "asama"){ D.carlaAsama = o.metin; D.yukleme = false; $("#yuk").style.width = "0"; if(D.suruyor && !D.yer) durum(o.metin, ""); }
+  else if(o.t === "yukleme"){
+    if(!D.suruyor) return;
+    D.yukleme = true; D.sonDurum = performance.now(); const m = `${o.metin}: %${o.yuzde}`; $("#yuk").style.width = o.yuzde + "%"; goruntuNeden(m);
+    durum(m, D.yer ? "Tır frende bekliyor. Bu süre yolculuğa sayılmaz." : "Rotanın bütün çevresi yüklenmeden tır yola çıkmaz; süre başlamadı.", "uyari");
+  }
+  else if(o.t === "plan"){ if(D.suruyor){ D.sonDurum = performance.now(); durum("Tır yolunu planlıyor", `Benzetim saati durdu, tır frende; sürücü yol hesaplıyor (${Math.round(o.sn)} sn).`, "uyari"); } }
+  else if(o.t === "a_kaydi"){
+    D.a.yer = o.A; ucKoy(); rotaCiz(o.rota); $("#kalan").textContent = o.uzunluk;
+    olay(0, `A aynı yolda ${Math.abs(Math.round(o.metre))} m ${o.metre > 0 ? "ileri" : "geri"} kaydı: tır ilk yerden çıkacak dönüş bulamadı`, "uy");
+  }
+  else if(o.t === "engel"){ $("#tohum").textContent = o.tohum; engelCiz(o.engeller); }
+  else if(o.t === "uyari"){ olay(0, o.metin, "uy"); if(!D.suruyor) durum("Olmadı", o.metin, "uyari"); }
+  else if(o.t === "yeni_rota"){ rotaCiz(o.rota); rotaSayi(o.uzunluk, o.manevra); olay(o.sn || D.sn || 0, `Tır rotayı değiştirdi: ${o.neden}. Yeni rota ${o.uzunluk} m, ${manevraYazi(o.manevra)}`, "uy"); }
+  else if(o.t === "olay"){
+    olay(o.sn, o.metin, o.onemli ? "uy" : "");
+    if(o.kapali) L.marker(o.kapali, {icon:L.divIcon({className:"", html:'<div class="ucnokta" style="background:#000;font-size:13px">✕</div>', iconSize:[30,30], iconAnchor:[15,15]}), title:"Tır burayı kapalı bildirdi", interactive:false}).addTo(kat.tir);
+  }
+  else if(o.t === "durum"){
+    if(!D.suruyor) return;
+    if(!D.yer){ tirIz.addTo(kat.tir); tirGovde.addTo(kat.tir); tirNokta.addTo(kat.tir); H.setView(o.yer, 18.5); }
+    D.sonDurum = performance.now(); D.yer = o.yer; D.sn = o.sn; tirIz.addLatLng(o.yer); tirGovde.setLatLngs(o.kose); tirNokta.setLatLng(o.yer);
+    tirNokta.setStyle({opacity:H.getZoom() < 18 ? 1 : 0, fillOpacity:H.getZoom() < 18 ? 1 : 0});
+    if(!H.getBounds().pad(-.22).contains(o.yer)) H.panTo(o.yer);
+    $("#hiz").textContent = Math.round(o.hiz); if(o.kalan !== null) $("#kalan").textContent = o.kalan; $("#gecen").textContent = Math.round(o.sn);
+    if(!D.yukleme) durum(o.kisa, o.cumle, S_[o.sinif]);
+  }
+  else if(o.t === "karne") karne(o.r);
+}
+function karne(r){
+  D.suruyor = false; D.yukleme = false; kareIs++; $("#goruntu").classList.remove("kesik"); $("#yuk").style.width = "0"; $("#goruntuYazi").hidden = !$("#kare").hidden; if(!D.a || !D.b) D.rota = null;
+  const v = String(r.sure_sn).replace(".", ",");
+  if(r.vardi) durum("Tır vardı", `${Math.round(r.yol_m)} m yol, ${v} saniye.`, "iyi");
+  else durum("Tır varamadı", `${r.neden} ${v}. saniyede, hedefe kuş uçuşu ${r.kalan_kus_m ?? "–"} m kala. Yeri haritada tırın durduğu nokta.`, "kotu");
+  olay(r.sure_sn, r.vardi ? "Hedefe vardı" : r.neden, r.vardi ? "iy" : "kt");
+  const T = [["Vardı mı", r.vardi ? "Evet" : "Hayır"], ["Neden", r.vardi ? null : r.neden], ["Nerede", r.vardi || !r.yer ? null : r.yer.map(q => q.toFixed(5)).join(", ")], ["Yol", Math.round(r.yol_m) + " m"], ["Süre", v + " sn"], ["Çevre yükleme beklemesi <small>(süreye sayılmaz)</small>", r.yukleme_sn === undefined ? null : String(Math.round(r.yukleme_sn + (r.yol_yukleme_sn || 0))) + " sn"], ["A kaydı mı", r.a_kayma_m ? `${Math.abs(r.a_kayma_m)} m ${r.a_kayma_m > 0 ? "ileri" : "geri"}` : null], ["Çarpma", r.carpti ? "Var" : "Yok"],
+    ["Bildirdiği kapalı yol", r.bildirim_sayisi], ["Modelin kaçırdığı yol <small>(bilinen yerde)</small>", r.model && r.model.kacirdigi], ["Modelin yanlış kapattığı yol <small>(bilinen yerde)</small>", r.model && r.model.yanlis]].filter(q => q[1] !== null && q[1] !== undefined);
+  $("#karne table").innerHTML = T.map(() => "<tr><td></td><td></td></tr>").join("");
+  [...$("#karne table").rows].forEach((s, i) => { s.cells[0].innerHTML = T[i][0]; s.cells[1].textContent = T[i][1]; });
+  $("#karne").hidden = false; dugme();
+}
+async function surusDongu(){
+  for(;;){
+    try{
+      const r = await al("/api/surus/olay" + (surusSon === null ? "" : "?son=" + surusSon));
+      if(surusSon === null && r.surde && !D.suruyor){          // sayfa, süren bir sürüş varken açıldı: ona katıl
+        D.suruyor = true; D.rota = D.rota || {}; D.yer = null; $("#surusKart").hidden = false; $("#taramaSayi").hidden = true; $("#ana").classList.add("surus"); H.invalidateSize(); durum("Süren bir sürüş var", "Durdurmak için Durdur'a bas."); dugme(); kareDongu();
+      }
+      surusSon = r.son; D.carla = r.hazir; if(!r.hazir) D.carlaAsama = r.asama;
+      for(const o of r.olay) surusIsle(o);
+      if(D.suruyor && !r.surde && !r.hazir){ D.suruyor = false; kareIs++; durum("Sürüş durdu", r.asama, "kotu"); goruntuNeden(r.asama); dugme(); }
+      if(D.rota) dugme();
+    }catch(h){ await bekle(1500); }
+    await bekle(D.suruyor ? 150 : 400);
+  }
+}
+
+(async () => {
+  for(;;){
+    let b; try{ b = await al("/api/bilgi"); }catch(h){ durum("Sunucuya ulaşılamıyor", "Tekrar deneniyor."); await bekle(1000); continue; }
+    if(b.hata){ durum("Açılamadı", b.hata, "kotu"); return; }
+    if(!D.kutu){ D.kutu = b.kutu; H.fitBounds(b.kutu); H.setMaxBounds(L.latLngBounds(b.kutu).pad(.15)); }
+    if(!b.hazir){ durum("Açılıyor", b.asama); await bekle(500); continue; }
+    D.kareler = b.kareler; D.surus = b.surus;
+    for(const q of $("#arac").children) q.title = `Yolların %${String(b.araclar[q.dataset.a].yuzde).replace(".", ",")}'ine girip çıkabilir`;
+    await yollar(); D.hazir = true; if(D.surus) surusDongu(); oranlar(); sifirla(); return;
+  }
+})();
+</script>
+</body>
+</html>

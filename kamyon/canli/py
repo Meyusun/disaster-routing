@@ -1,0 +1,3 @@
+#!/bin/bash
+# Canli sistemin Python'u: ROS yolu ve Turkce dil ayari olmadan.   canli/py -m canli.sunucu
+cd "$(dirname "$(readlink -f "$0")")/.." && exec env PYTHONPATH="$PWD" PYTHONNOUSERSITE=1 LC_ALL=C "$PWD/ortam_canli/bin/python" "$@"
